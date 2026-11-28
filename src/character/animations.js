@@ -208,7 +208,62 @@ export function createLocomotionClips() {
     });
   }
   clips.idle = makeIdleClip();
+  Object.assign(clips, makeJumpClips());
   return clips;
+}
+
+/** Static pose clip solved with leg IK. pose: { hips:[x,y,z], hipsRot:[x,y,z], feet:{L:{p,h,pitch,yaw},R:...}, bones:{name:[x,y,z,order?]} } */
+function makePoseClip(name, pose) {
+  const tracks = [];
+  const times = [0, 1];
+  const q = (n, quat) => tracks.push(new THREE.QuaternionKeyframeTrack(`${n}.quaternion`, times, [...quat.toArray(), ...quat.toArray()]));
+  const hipsPos = V(...pose.hips);
+  const hipsQ = E(...pose.hipsRot);
+  tracks.push(new THREE.VectorKeyframeTrack('hips.position', times, [...hipsPos.toArray(), ...hipsPos.toArray()]));
+  q('hips', hipsQ);
+  for (const s of ['L', 'R']) {
+    const f = pose.feet[s];
+    const { ankle, worldQ } = footPose(s, V(...f.p), f.h ?? 0, E(0, f.yaw ?? 0, 0), f.pitch ?? 0);
+    const pole = V(s === 'L' ? 0.15 : -0.15, 0, 1).normalize();
+    const r = solveLeg(s, hipsPos, hipsQ, ankle, worldQ, pole);
+    q(`thigh.${s}`, r.thighL);
+    q(`shin.${s}`, r.shinL);
+    q(`foot.${s}`, r.footL);
+    q(`toe.${s}`, E(f.toe ?? 0, 0, 0));
+  }
+  for (const [n, [x, y, z, o]] of Object.entries(pose.bones)) q(n, E(x, y, z, o ?? 'YXZ'));
+  const clip = new THREE.AnimationClip(name, 1, tracks);
+  clip.userData = { speed: 0, period: 1, pose: true };
+  return clip;
+}
+
+export function makeJumpClips() {
+  const upper = (lean, armUp) => ({
+    spine: [lean * 0.4, 0, 0], chest: [lean * 0.3, 0.05, 0], neck: [-lean * 0.4, 0, 0], head: [-lean * 0.5, 0, 0],
+    'shoulder.R': [0, 0, -0.08 * armUp], 'shoulder.L': [0, 0, 0.05 * armUp],
+    'upperArm.R': [-0.5 * armUp, 0.1, -0.35 - 0.6 * armUp, 'XYZ'], 'lowerArm.R': [-0.9, 0, 0], 'hand.R': [-0.2, 0, -0.2],
+    'upperArm.L': [0.35, 0, 0.35 + 0.35 * armUp, 'XYZ'], 'lowerArm.L': [-0.4, 0, 0], 'hand.L': [-0.4, -0.45, 0.3],
+  });
+  return {
+    // rising: knees tucked, one leg forward
+    jumpUp: makePoseClip('jumpUp', {
+      hips: [0, 0.98, 0], hipsRot: [0.12, 0.05, 0],
+      feet: { L: { p: [0.1, 0.32, 0.12], pitch: 0.25 }, R: { p: [-0.1, 0.4, -0.22], pitch: 0.7, toe: -0.3 } },
+      bones: upper(0.15, 1),
+    }),
+    // falling: legs reach down for the landing
+    jumpFall: makePoseClip('jumpFall', {
+      hips: [0, 0.98, 0], hipsRot: [0.04, 0.0, 0],
+      feet: { L: { p: [0.12, 0.1, 0.1], pitch: 0.35 }, R: { p: [-0.12, 0.16, -0.05], pitch: 0.45 } },
+      bones: upper(0.05, 0.7),
+    }),
+    // crouch on take-off / landing (feet planted)
+    jumpLand: makePoseClip('jumpLand', {
+      hips: [0, 0.76, -0.03], hipsRot: [0.32, 0, 0],
+      feet: { L: { p: [0.13, 0, 0.06], yaw: 0.15 }, R: { p: [-0.13, 0, -0.02], yaw: -0.15 } },
+      bones: { ...upper(0.45, 0.2), neck: [-0.25, 0, 0], head: [-0.2, 0, 0] },
+    }),
+  };
 }
 
 /** Idle: relaxed stance, sword tip lowered to the ground, breathing and weight shift. */

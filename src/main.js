@@ -61,20 +61,20 @@ scene.add(ground);
 
 const greyMat = new THREE.MeshStandardMaterial({ color: 0x9a9da3, roughness: 0.9 });
 const obstacles = [];
-const block = (geo, x, z, y, r) => {
+const block = (geo, x, z, y, r, h = 99) => {
   const m = new THREE.Mesh(geo, greyMat);
   m.position.set(x, y, z);
   m.castShadow = m.receiveShadow = true;
   scene.add(m);
-  obstacles.push({ x, z, r });
+  obstacles.push({ x, z, r, h });
 };
 block(new THREE.CylinderGeometry(0.45, 0.5, 3, 24), -4, -3, 1.5, 0.5);
 block(new THREE.CylinderGeometry(0.45, 0.5, 3, 24), 4, -3, 1.5, 0.5);
 block(new THREE.CylinderGeometry(0.45, 0.5, 3, 24), -4, 5, 1.5, 0.5);
 block(new THREE.CylinderGeometry(0.45, 0.5, 3, 24), 4, 5, 1.5, 0.5);
-block(new THREE.BoxGeometry(1.4, 0.6, 1.4), 0, -7, 0.3, 0.95);
-block(new THREE.BoxGeometry(1, 1.2, 1), 7, 1, 0.6, 0.7);
-block(new THREE.BoxGeometry(1, 0.8, 1), -7, 1, 0.4, 0.7);
+block(new THREE.BoxGeometry(1.4, 0.6, 1.4), 0, -7, 0.3, 0.95, 0.6);
+block(new THREE.BoxGeometry(1, 1.2, 1), 7, 1, 0.6, 0.7, 1.2);
+block(new THREE.BoxGeometry(1, 0.8, 1), -7, 1, 0.4, 0.7, 0.8);
 // border walls
 for (const [x, z, w, d] of [[0, -WORLD, WORLD * 2, 0.4], [0, WORLD, WORLD * 2, 0.4], [-WORLD, 0, 0.4, WORLD * 2], [WORLD, 0, 0.4, WORLD * 2]]) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.5, d), greyMat);
@@ -105,6 +105,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyT') hero.setShading(hero.shading === 'toon' ? 'pbr' : 'toon');
   if (e.code === 'KeyO') hero.setOutline(!(hero.outlineMesh?.visible ?? true));
   if (e.code === 'KeyG') exportGLB();
+  if (e.code === 'Space' && !e.repeat) jump.queued = true;
   if (e.code === 'AltLeft' || e.code === 'Space') e.preventDefault();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -113,6 +114,15 @@ addEventListener('blur', () => keys.clear());
 const SPEED = { walk: 1.35, run: 3.7, sprint: 6.4, back: 1.5, side: 1.6 };
 const vel = new THREE.Vector3();
 let yaw = 0;
+
+// ---------- jump state ----------
+const JUMP = { speed: 4.6, gravity: 13, windup: 0.09 };
+const jump = { queued: false, grounded: true, vy: 0, windup: 0, air: 0, land: 0, fall: 0 };
+const groundAt = (x, z) => {
+  let g = 0;
+  for (const o of obstacles) if (o.h < 5 && Math.hypot(x - o.x, z - o.z) < o.r) g = Math.max(g, o.h);
+  return g;
+};
 
 const joy = createTouchJoystick();
 
@@ -178,7 +188,7 @@ function frame() {
   }
   // world desired velocity
   const wantWorld = want.clone().applyAxisAngle(THREE.Object3D.DEFAULT_UP, yaw);
-  const accel = moving ? 7 : 10;
+  const accel = jump.grounded ? (moving ? 7 : 10) : 1.5; // little air control
   vel.lerp(wantWorld, 1 - Math.exp(-dt * accel));
 
   const pos = hero.object.position;
@@ -189,24 +199,56 @@ function frame() {
     tmp.set(pos.x - o.x, 0, pos.z - o.z);
     const r = o.r + 0.3;
     const l = tmp.length();
-    if (l < r) pos.addScaledVector(tmp, (r - l) / (l || 1));
+    if (l < r && pos.y < o.h - 0.05) pos.addScaledVector(tmp, (r - l) / (l || 1));
   }
   pos.x = THREE.MathUtils.clamp(pos.x, -WORLD + 0.6, WORLD - 0.6);
   pos.z = THREE.MathUtils.clamp(pos.z, -WORLD + 0.6, WORLD - 0.6);
   const realVel = pos.clone().sub(before).divideScalar(dt || 1);
+  realVel.y = 0;
   if (dt > 0) vel.copy(realVel);
+
+  // ----- jump / gravity -----
+  if (joy.jump) { jump.queued = true; joy.jump = false; }
+  const ground = groundAt(pos.x, pos.z);
+  if (jump.queued && jump.grounded && jump.windup <= 0) jump.windup = JUMP.windup;
+  jump.queued = false;
+  if (jump.windup > 0) {
+    jump.windup -= dt;
+    jump.land = Math.max(jump.land, 0.55);
+    if (jump.windup <= 0) {
+      jump.vy = JUMP.speed;
+      jump.grounded = false;
+      pos.y += 0.01;
+    }
+  }
+  if (!jump.grounded || pos.y > ground + 0.02) {
+    jump.grounded = false;
+    jump.vy -= JUMP.gravity * dt;
+    pos.y += jump.vy * dt;
+    if (pos.y <= ground) {
+      pos.y = ground;
+      jump.land = THREE.MathUtils.clamp(-jump.vy / 7, 0.35, 0.9);
+      jump.vy = 0;
+      jump.grounded = true;
+    }
+  } else pos.y = ground;
+  const airTarget = jump.grounded ? 0 : 1;
+  jump.air += (airTarget - jump.air) * (1 - Math.exp(-dt * (jump.grounded ? 25 : 14)));
+  jump.fall += ((jump.vy < 0.5 ? 1 : 0) - jump.fall) * (1 - Math.exp(-dt * 8));
+  if (jump.windup <= 0) jump.land *= Math.exp(-dt * 6);
   hero.object.rotation.y = yaw;
 
   const localVel = realVel.clone().applyAxisAngle(THREE.Object3D.DEFAULT_UP, -yaw);
-  hero.update(dt, localVel);
+  hero.update(dt, localVel, jump);
 
   // camera follows
   const delta = pos.clone().sub(before);
+  delta.y *= 0.5;
   camera.position.add(delta);
   controls.target.add(delta);
   controls.update();
   sun.position.set(pos.x + 4, 8, pos.z + 5);
-  sun.target.position.copy(pos);
+  sun.target.position.set(pos.x, 0, pos.z);
 
   renderer.render(scene, camera);
   requestAnimationFrame(frame);

@@ -163,9 +163,10 @@ export class AnimeCharacter {
   }
 
   /** dt in seconds, localVel = velocity in character space (x=left, z=forward). */
-  update(dt, localVel) {
+  /** jump (optional): { air 0..1, fall 0..1 (0 rising, 1 falling), land 0..1 crouch } */
+  update(dt, localVel, jump) {
     this.time += dt;
-    this.locomotion.update(dt, localVel);
+    this.locomotion.update(dt, localVel, jump);
     this.object.updateMatrixWorld(true);
     const p = this.object.getWorldPosition(new THREE.Vector3());
     const delta = this._lastPos ? p.clone().sub(this._lastPos) : new THREE.Vector3();

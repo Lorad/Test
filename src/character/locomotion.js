@@ -19,16 +19,17 @@ export class Locomotion {
       const a = this.mixer.clipAction(c);
       a.play();
       a.setEffectiveWeight(k === 'idle' ? 1 : 0);
-      if (k !== 'idle') a.timeScale = 0; // driven manually through phase
+      if (k !== 'idle') a.timeScale = 0; // driven manually through phase / static poses
       this.actions[k] = a;
     }
+    for (const k of ['jumpUp', 'jumpFall', 'jumpLand']) if (this.actions[k]) this.actions[k].setEffectiveWeight(0);
     this.moving = ['walk', 'run', 'sprint', 'back', 'strafeL', 'strafeR'];
     this.weights = Object.fromEntries(Object.keys(clips).map((k) => [k, k === 'idle' ? 1 : 0]));
     this.phase = 0;
   }
 
   /** localVel: velocity in character space (x = left, z = forward), m/s */
-  update(dt, localVel) {
+  update(dt, localVel, jump = { air: 0, fall: 0, land: 0 }) {
     const speed = Math.hypot(localVel.x, localVel.z);
     const target = Object.fromEntries(Object.keys(this.clips).map((k) => [k, 0]));
     const m = smoothstep(0.03, 0.5, speed);
@@ -78,7 +79,18 @@ export class Locomotion {
       a.setEffectiveWeight(this.weights[key]);
       a.time = this.phase * this.clips[key].duration;
     }
-    this.actions.idle.setEffectiveWeight(this.weights.idle);
+    // jump poses override the ground blend
+    const air = jump.air ?? 0, land = jump.land ?? 0;
+    const over = Math.min(1, air + land);
+    const ground = 1 - over;
+    for (const key of this.moving) this.actions[key].setEffectiveWeight(this.weights[key] * ground);
+    this.actions.idle.setEffectiveWeight(Math.max(1e-4, this.weights.idle * ground));
+    if (this.actions.jumpUp) {
+      const fall = jump.fall ?? 0;
+      this.actions.jumpUp.setEffectiveWeight(air * (1 - fall));
+      this.actions.jumpFall.setEffectiveWeight(air * fall);
+      this.actions.jumpLand.setEffectiveWeight(land);
+    }
     this.mixer.update(dt);
   }
 }
