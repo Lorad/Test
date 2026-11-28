@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { AnimeCharacter } from './character/Character.js';
+import { createTouchJoystick } from './touchControls.js';
 
 // ---------- renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -113,12 +114,21 @@ const SPEED = { walk: 1.35, run: 3.7, sprint: 6.4, back: 1.5, side: 1.6 };
 const vel = new THREE.Vector3();
 let yaw = 0;
 
+const joy = createTouchJoystick();
+
 function desiredLocalVelocity() {
-  const fwd = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
-  const left = (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) - (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0);
+  let fwd = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+  let left = (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) - (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0);
+  let sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
+  let slow = keys.has('KeyC') || keys.has('AltLeft');
+  if (joy.active && joy.mag > 0) {
+    // touch joystick: push distance selects walk / run / sprint
+    fwd = joy.y;
+    left = -joy.x;
+    slow = joy.mag < 0.55;
+    sprint = joy.mag > 0.92;
+  }
   if (!fwd && !left) return new THREE.Vector3();
-  const sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
-  const slow = keys.has('KeyC') || keys.has('AltLeft');
   const fwdSpeed = slow ? SPEED.walk : sprint ? SPEED.sprint : SPEED.run;
   const mul = slow ? 0.85 : sprint ? 1.5 : 1;
   const d = new THREE.Vector3(left, 0, fwd).normalize();

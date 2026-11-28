@@ -24,6 +24,8 @@ Dann `http://localhost:3000` (bzw. `:8000`) öffnen. Ein Build-Schritt ist nicht
 | O | Outline an/aus |
 | G | Charakter als GLB exportieren (inkl. Animationen) |
 
+**Handy/Tablet:** Joystick unten links – wenig gedrückt = gehen, mittel = laufen, ganz zum Rand = Sprint. Mit einem Finger wischen dreht die Kamera, Pinch zoomt.
+
 ## Struktur
 
 ```
