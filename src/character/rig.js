@@ -35,11 +35,12 @@ export const ANKLE_H = 0.09;
 
 /** Builds and holds the skeleton. Extra (hair/cloth) bones are added via addChain(). */
 export class Rig {
-  constructor() {
+  constructor(bind = BIND) {
+    this.bind = bind;
     this.bones = [];
     this.byName = {};
     this.worldBind = {}; // name -> Vector3 (bind world position)
-    for (const [name, [parent, pos]] of Object.entries(BIND)) {
+    for (const [name, [parent, pos]] of Object.entries(bind)) {
       this.addBone(name, parent, new THREE.Vector3(...pos));
     }
   }

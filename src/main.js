@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
-import { AnimeCharacter } from './character/Character.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { WarriorCharacter } from './character/WarriorCharacter.js';
 import { createTouchJoystick } from './touchControls.js';
 
 // ---------- renderer / scene ----------
@@ -84,7 +85,9 @@ for (const [x, z, w, d] of [[0, -WORLD, WORLD * 2, 0.4], [0, WORLD, WORLD * 2, 0
 }
 
 // ---------- character ----------
-const hero = new AnimeCharacter();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.35;
+const hero = await WarriorCharacter.load(new URL('../assets/warrior.glb', import.meta.url).href);
 scene.add(hero.object);
 window.hero = hero; // handy for debugging / integration
 
@@ -103,7 +106,7 @@ const keys = new Set();
 addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'KeyT') hero.setShading(hero.shading === 'toon' ? 'pbr' : 'toon');
-  if (e.code === 'KeyO') hero.setOutline(!(hero.outlineMesh?.visible ?? true));
+  if (e.code === 'KeyO') hero.setOutline(hero._outline === false);
   if (e.code === 'KeyG') exportGLB();
   if (e.code === 'Space' && !e.repeat) jump.queued = true;
   if (e.code === 'AltLeft' || e.code === 'Space') e.preventDefault();
@@ -152,19 +155,14 @@ function desiredLocalVelocity() {
 function exportGLB() {
   const prevShading = hero.shading;
   hero.setShading('pbr');
-  hero.setOutline(false);
-  const fx = hero.object.getObjectByName('SwordFX');
-  fx.visible = false;
   new GLTFExporter().parse(
     hero.object,
     (buf) => {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([buf], { type: 'model/gltf-binary' }));
-      a.download = 'anime_swordsman.glb';
+      a.download = 'warrior_rigged.glb';
       a.click();
       hero.setShading(prevShading);
-      hero.setOutline(true);
-      fx.visible = true;
     },
     (err) => console.error(err),
     { binary: true, animations: hero.animations, onlyVisible: true }
