@@ -56,6 +56,6 @@ scene.add(hero.object);
 hero.update(dt, new THREE.Vector3(0, 0, 3.7));
 ```
 
-`hero.animations` enthält die Clips `idle`, `walk`, `run`, `sprint`, `back`, `strafeL` und `strafeR`.
+`hero.animations` enthält die Clips `idle`, `walk`, `run`, `sprint`, `back`, `strafeL`, `strafeR` sowie die Sprungposen `jumpUp`, `jumpFall` und `jumpLand`. Deren Gewichte steuert das optionale dritte Argument: `hero.update(dt, vel, { air, fall, land })`.
 
 Die Laufzyklen sind in place. Das Tempo des Blendspace richtet sich nach der tatsächlichen Geschwindigkeit, deshalb gleiten die Füße nicht. Gemessen am Ballen liegt die Restbewegung in der Standphase unter 3 cm/s.
