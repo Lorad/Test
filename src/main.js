@@ -87,7 +87,9 @@ for (const [x, z, w, d] of [[0, -WORLD, WORLD * 2, 0.4], [0, WORLD, WORLD * 2, 0
 // ---------- character ----------
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.35;
-const hero = await WarriorCharacter.load(window.WARRIOR_URL ?? new URL('../assets/warrior.glb', import.meta.url).href);
+const hero = window.WARRIOR_PARTS
+  ? await WarriorCharacter.loadParts(...window.WARRIOR_PARTS)
+  : await WarriorCharacter.load(new URL('../assets/warrior.glb', import.meta.url).href);
 scene.add(hero.object);
 window.hero = hero; // handy for debugging / integration
 

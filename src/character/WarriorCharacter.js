@@ -80,12 +80,44 @@ function segDist(p, a, b) {
 
 export class WarriorCharacter {
   /** Loads the GLB and returns a ready character. */
+  /**
+   * Loads from a glTF JSON (buffer embedded as base64, no images) + a separate texture file.
+   * Needs no blob:/data: fetches, so it also works in sandboxed pages with a strict CSP.
+   */
+  static async loadParts(gltfJsonUrl, textureUrl, opts = {}) {
+    const json = await (await fetch(gltfJsonUrl)).json();
+    const b64 = json.buffers[0].uri.split(',')[1];
+    const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    delete json.buffers[0].uri;
+    // assemble an in-memory GLB and parse it without any network access
+    const enc = new TextEncoder().encode(JSON.stringify(json));
+    const jsonLen = Math.ceil(enc.length / 4) * 4;
+    const binLen = Math.ceil(bin.length / 4) * 4;
+    const glb = new Uint8Array(12 + 8 + jsonLen + 8 + binLen);
+    const dv = new DataView(glb.buffer);
+    dv.setUint32(0, 0x46546c67, true);
+    dv.setUint32(4, 2, true);
+    dv.setUint32(8, glb.length, true);
+    dv.setUint32(12, jsonLen, true);
+    dv.setUint32(16, 0x4e4f534a, true);
+    glb.fill(0x20, 20, 20 + jsonLen);
+    glb.set(enc, 20);
+    dv.setUint32(20 + jsonLen, binLen, true);
+    dv.setUint32(24 + jsonLen, 0x004e4942, true);
+    glb.set(bin, 28 + jsonLen);
+    const gltf = await new GLTFLoader().parseAsync(glb.buffer, '');
+    const map = await new THREE.TextureLoader().loadAsync(textureUrl);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.flipY = false;
+    return new WarriorCharacter(gltf, { ...opts, map });
+  }
+
   static async load(url, opts) {
     const gltf = await new GLTFLoader().loadAsync(url);
     return new WarriorCharacter(gltf, opts);
   }
 
-  constructor(gltf, { outline = true, shading = 'pbr' } = {}) {
+  constructor(gltf, { outline = true, shading = 'pbr', map: mapOverride = null } = {}) {
     this.object = new THREE.Group();
     this.object.name = 'Warrior';
     this.rig = new Rig(WARRIOR_BIND);
@@ -167,7 +199,7 @@ export class WarriorCharacter {
     geo.computeBoundingSphere();
 
     // ---- materials ----
-    const map = src.material.map;
+    const map = mapOverride ?? src.material.map;
     this.materials = {
       pbr: new THREE.MeshStandardMaterial({ map, roughness: 0.75, metalness: 0.25 }),
       toon: new THREE.MeshToonMaterial({ map, gradientMap: toonGradient() }),
