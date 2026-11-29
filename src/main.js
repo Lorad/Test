@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { WarriorCharacter } from './character/WarriorCharacter.js';
 import { createTouchJoystick } from './touchControls.js';
 
 // ---------- renderer / scene ----------
@@ -87,11 +86,10 @@ for (const [x, z, w, d] of [[0, -WORLD, WORLD * 2, 0.4], [0, WORLD, WORLD * 2, 0
 // ---------- character ----------
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.35;
-const hero = window.WARRIOR_PARTS
-  ? await WarriorCharacter.loadParts(...window.WARRIOR_PARTS)
-  : await WarriorCharacter.load(new URL('../assets/warrior.glb', import.meta.url).href);
-scene.add(hero.object);
-window.hero = hero; // handy for debugging / integration
+// No character loaded. Plug a rigged character in here (see README), e.g.:
+//   const hero = await SomeCharacter.load(url); scene.add(hero.object);
+const hero = null;
+window.hero = hero;
 
 // ---------- camera controls ----------
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -107,6 +105,7 @@ window.demo = { camera, controls };
 const keys = new Set();
 addEventListener('keydown', (e) => {
   keys.add(e.code);
+  if (!hero) return;
   if (e.code === 'KeyT') hero.setShading(hero.shading === 'toon' ? 'pbr' : 'toon');
   if (e.code === 'KeyO') hero.setOutline(hero._outline === false);
   if (e.code === 'KeyG') exportGLB();
@@ -129,7 +128,7 @@ const groundAt = (x, z) => {
   return g;
 };
 
-const joy = createTouchJoystick();
+const joy = hero ? createTouchJoystick() : { active: false, mag: 0, x: 0, y: 0, jump: false };
 
 function desiredLocalVelocity() {
   let fwd = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
@@ -176,6 +175,12 @@ const clock = new THREE.Clock();
 const tmp = new THREE.Vector3();
 function frame() {
   const dt = Math.min(clock.getDelta(), 1 / 20);
+  if (!hero) {
+    controls.update();
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+    return;
+  }
   const camYaw = Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z) + Math.PI;
 
   const want = desiredLocalVelocity();
