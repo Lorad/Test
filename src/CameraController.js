@@ -13,8 +13,8 @@ export class CameraController {
     this.dom = domElement;
     this.target = target; // { object: THREE.Object3D, yaw: number }
     this.settings = {
-      height: 1.35, // look-at height above the character's feet
-      distance: 3.2,
+      height: 1.25, // look-at height above the character's feet
+      distance: 4.3,
       minDistance: 1.6,
       maxDistance: 7,
       minPitch: -0.35,
